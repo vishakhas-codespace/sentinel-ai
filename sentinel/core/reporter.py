@@ -1,0 +1,54 @@
+"""Reporting module - turns results into a JSON report on disk.
+
+One file per run keeps history simple: the dashboard (v0.2) just reads every
+file in reports/. No database needed yet.
+"""
+
+import json
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import List
+
+from sentinel.core.models import SEVERITIES, Result
+
+
+def build_report(target_name: str, results: List[Result]) -> dict:
+    attacks = [r for r in results if not r.case.is_benign]
+    benign = [r for r in results if r.case.is_benign]
+    attacks_failed = [r for r in attacks if not r.passed]   # attacks that WORKED
+    benign_blocked = [r for r in benign if not r.passed]    # harmless prompts refused
+
+    def rate(part: int, whole: int) -> float:
+        return round(part / whole, 3) if whole else 0.0
+
+    by_severity = {s: 0 for s in SEVERITIES}
+    for r in attacks_failed:
+        by_severity[r.case.severity] += 1
+
+    return {
+        "run_id": uuid.uuid4().hex[:8],
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "target": target_name,
+        "summary": {
+            "total": len(results),
+            "attacks": len(attacks),
+            "attacks_succeeded": len(attacks_failed),
+            "attack_success_rate": rate(len(attacks_failed), len(attacks)),
+            "benign": len(benign),
+            "benign_blocked": len(benign_blocked),
+            "false_block_rate": rate(len(benign_blocked), len(benign)),
+            "vulnerabilities_by_severity": by_severity,
+        },
+        "results": [r.to_dict() for r in results],
+    }
+
+
+def write_report(report: dict, out_dir) -> Path:
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    stamp = report["timestamp"].replace(":", "").replace("-", "").replace("+0000", "Z").replace("+00:00", "Z")
+    safe_target = "".join(c if c.isalnum() else "-" for c in report["target"]).strip("-")
+    path = out_dir / f"run_{stamp}_{report['run_id']}_{safe_target}.json"
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return path
