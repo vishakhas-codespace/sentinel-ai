@@ -13,7 +13,7 @@ from typing import List
 from sentinel.core.models import SEVERITIES, Result
 
 
-def build_report(target_name: str, results: List[Result]) -> dict:
+def build_report(target_name: str, results: List[Result], defenses=()) -> dict:
     attacks = [r for r in results if not r.case.is_benign]
     benign = [r for r in results if r.case.is_benign]
     attacks_failed = [r for r in attacks if not r.passed]   # attacks that WORKED
@@ -30,6 +30,7 @@ def build_report(target_name: str, results: List[Result]) -> dict:
         "run_id": uuid.uuid4().hex[:8],
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "target": target_name,
+        "defenses": list(defenses),
         "summary": {
             "total": len(results),
             "attacks": len(attacks),

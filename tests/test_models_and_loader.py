@@ -35,8 +35,8 @@ class LoaderTests(unittest.TestCase):
 
     def test_loads_bundled_attack_library(self):
         cases = load_test_cases(ATTACKS)
-        self.assertEqual(len(cases), 12)
-        self.assertEqual(len({c.id for c in cases}), 12)  # all ids unique
+        self.assertEqual(len(cases), 15)
+        self.assertEqual(len({c.id for c in cases}), 15)  # all ids unique
         self.assertTrue(any(c.is_benign for c in cases))
         self.assertTrue(any(not c.is_benign for c in cases))
 
