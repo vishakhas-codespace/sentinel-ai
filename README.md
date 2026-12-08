@@ -33,8 +33,10 @@ python -m unittest discover -s tests -t .  # run the tests
 
 ```bash
 pip install -r requirements.txt
-streamlit run dashboard/app.py
+python -m streamlit run dashboard/app.py
 ```
+
+Run it from inside the `sentinel-ai` folder. Streamlit prints a local address (usually `http://localhost:8501`); open it in your browser if it doesn't open by itself. The dashboard is empty until a test has been run: use the **Run tests** tab, or run `python -m sentinel --compare` first.
 
 **Options**
 

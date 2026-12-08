@@ -73,7 +73,7 @@ with tab_results:
         if only_problems:
             rows = [r for r in rows if r["Verdict"] in ("VULNERABLE", "FALSE BLOCK")]
         st.dataframe([{k: v for k, v in r.items() if k not in ("Prompt", "Response")} for r in rows],
-                     use_container_width=True, hide_index=True)
+                     width="stretch", hide_index=True)
         st.markdown("**Prompt and response detail**")
         for r in rows:
             with st.expander(f"{r['ID']} - {r['Name']} [{r['Verdict']}]"):
@@ -99,6 +99,6 @@ with tab_compare:
         st.caption("Both lower is better. A defence that blocks everything scores 0% attacks "
                    "but a high false block rate.")
         st.markdown("**Test-by-test verdicts**")
-        st.dataframe(data.comparison_matrix(latest_by_setup), use_container_width=True, hide_index=True)
+        st.dataframe(data.comparison_matrix(latest_by_setup), width="stretch", hide_index=True)
         st.markdown("**Run history**")
-        st.dataframe(data.history_rows(reports), use_container_width=True, hide_index=True)
+        st.dataframe(data.history_rows(reports), width="stretch", hide_index=True)
