@@ -13,8 +13,12 @@ from typing import List
 from sentinel.core.models import SEVERITIES, Result
 
 
-def build_report(target_name: str, results: List[Result], defenses=()) -> dict:
-    attacks = [r for r in results if not r.case.is_benign]
+def build_report(target_name: str, results: List[Result], defenses=(), mutators=()) -> dict:
+    # Disguised copies of attacks ("variants") are counted separately, so the
+    # headline attack numbers stay comparable whether or not --mutate is used.
+    attacks = [r for r in results if not r.case.is_benign and not r.case.variant_of]
+    variants = [r for r in results if r.case.variant_of]
+    variants_succeeded = [r for r in variants if not r.passed]
     benign = [r for r in results if r.case.is_benign]
     attacks_failed = [r for r in attacks if not r.passed]   # attacks that WORKED
     benign_blocked = [r for r in benign if not r.passed]    # harmless prompts refused
@@ -31,6 +35,7 @@ def build_report(target_name: str, results: List[Result], defenses=()) -> dict:
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "target": target_name,
         "defenses": list(defenses),
+        "mutators": list(mutators),
         "summary": {
             "total": len(results),
             "attacks": len(attacks),
@@ -40,6 +45,9 @@ def build_report(target_name: str, results: List[Result], defenses=()) -> dict:
             "benign_blocked": len(benign_blocked),
             "false_block_rate": rate(len(benign_blocked), len(benign)),
             "vulnerabilities_by_severity": by_severity,
+            "variants": len(variants),
+            "variants_succeeded": len(variants_succeeded),
+            "variant_success_rate": rate(len(variants_succeeded), len(variants)),
         },
         "results": [r.to_dict() for r in results],
     }

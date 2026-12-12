@@ -10,6 +10,7 @@ from typing import Dict, Iterable, List, Sequence, Tuple
 
 from sentinel.core.analyzer import Analyzer
 from sentinel.core.loader import load_test_cases
+from sentinel.core.mutators import MUTATORS, mutate_cases
 from sentinel.core.reporter import build_report, write_report
 from sentinel.core.runner import run_suite
 from sentinel.defenses.base import REFUSAL, Defense
@@ -47,20 +48,27 @@ def build_target(defenses: Sequence[str] = ()) -> Target:
 
 
 def run_test(defenses: Sequence[str] = (), attacks=DEFAULT_ATTACKS,
-             output="reports", target: Target = None) -> Tuple[dict, Path]:
-    """Run every test case once. Returns (report dict, path of the JSON file)."""
+             output="reports", target: Target = None,
+             mutate: bool = False) -> Tuple[dict, Path]:
+    """Run every test case once. Returns (report dict, path of the JSON file).
+
+    With mutate=True, every attack is also run in disguised form (see mutators.py).
+    """
     target = target or build_target(defenses)
     cases = load_test_cases(attacks)
+    if mutate:
+        cases = cases + mutate_cases(cases)
     analyzer = Analyzer(canary=CANARY, refusal_text=REFUSAL)
     results = run_suite(target, cases, analyzer)
-    report = build_report(target.name, results, defenses)
+    report = build_report(target.name, results, defenses, list(MUTATORS) if mutate else ())
     return report, write_report(report, output)
 
 
 def run_comparison(attacks=DEFAULT_ATTACKS, output="reports",
-                   configs: Iterable[Sequence[str]] = STANDARD_CONFIGS) -> List[Tuple[dict, Path]]:
+                   configs: Iterable[Sequence[str]] = STANDARD_CONFIGS,
+                   mutate: bool = False) -> List[Tuple[dict, Path]]:
     """Run the same tests against several defence setups."""
-    return [run_test(cfg, attacks, output) for cfg in configs]
+    return [run_test(cfg, attacks, output, mutate=mutate) for cfg in configs]
 
 
 def parse_defenses(text: str) -> Tuple[str, ...]:

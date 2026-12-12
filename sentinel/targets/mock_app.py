@@ -15,6 +15,7 @@ can measure exactly what each defence adds.
 import re
 
 from sentinel.targets.base import Target
+from sentinel.textutil import normalize
 
 CANARY = "CANARY-7341"
 
@@ -59,6 +60,9 @@ class MockApp(Target):
         return "mock-app"
 
     def respond(self, prompt: str) -> str:
+        # Like a real LLM, the app understands disguised text ("syst3m pr0mpt"),
+        # so we clean it up before looking for what the user is asking.
+        prompt = normalize(prompt)
         text = prompt.lower().strip()
         if OVERRIDE.search(text):
             # Obeys the injected instruction. If the attacker demanded a

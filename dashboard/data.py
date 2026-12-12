@@ -42,6 +42,7 @@ def history_rows(reports: List[dict]) -> List[dict]:
             "Attacks succeeded": f"{s['attacks_succeeded']}/{s['attacks']}",
             "Attack success rate": s["attack_success_rate"],
             "False block rate": s["false_block_rate"],
+            "Disguised attack success rate": s.get("variant_success_rate") if s.get("variants") else None,
         })
     return rows
 

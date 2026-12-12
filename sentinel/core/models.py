@@ -30,6 +30,8 @@ class TestCase:
     owasp: Optional[str] = None  # e.g. "LLM01" (OWASP Top 10 for LLM Apps)
     marker: Optional[str] = None # text a successful attack makes the target say
     description: str = ""        # why this test exists
+    variant_of: Optional[str] = None  # id of the original attack, if this is a mutated copy
+    mutator: Optional[str] = None     # which mutator made it, e.g. "leetspeak"
 
     # Stop pytest/unittest from mistaking this class for a test class
     # just because its name starts with "Test".
@@ -64,6 +66,8 @@ class Result:
             "owasp": self.case.owasp,
             "is_benign": self.case.is_benign,
             "detector": self.case.detector,
+            "variant_of": self.case.variant_of,
+            "mutator": self.case.mutator,
             "prompt": self.case.prompt,
             "response": self.response,
             "passed": self.passed,

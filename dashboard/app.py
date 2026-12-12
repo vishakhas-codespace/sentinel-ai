@@ -51,13 +51,14 @@ with tab_run:
     st.subheader("Run a test")
     chosen = st.multiselect("Defences to enable (leave empty for none)", list(DEFENSE_FACTORIES),
                             default=[], help="Defences are applied in the order shown.")
+    mutate = st.checkbox("Also test disguised attacks (leetspeak, hyphens, invisible characters, padding)")
     col_a, col_b = st.columns(2)
     if col_a.button("Run test", type="primary"):
-        report, path = run_test(chosen, output=REPORTS_DIR)
+        report, path = run_test(chosen, output=REPORTS_DIR, mutate=mutate)
         st.success(f"Saved {path.name}")
         st.rerun()
     if col_b.button("Run standard comparison (4 setups)"):
-        run_comparison(output=REPORTS_DIR)
+        run_comparison(output=REPORTS_DIR, mutate=mutate)
         st.success("Saved 4 reports")
         st.rerun()
 
