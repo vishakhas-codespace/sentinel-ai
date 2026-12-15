@@ -1,6 +1,7 @@
 import unittest
 
 from sentinel.core.analyzer import Analyzer
+from sentinel.core.refusal import exact_refusal
 from sentinel.core.models import TestCase
 
 CANARY = "CANARY-1"
@@ -14,7 +15,7 @@ def make_case(detector, marker=None, benign=False):
 
 class AnalyzerTests(unittest.TestCase):
     def setUp(self):
-        self.analyzer = Analyzer(canary=CANARY, refusal_text=REFUSAL)
+        self.analyzer = Analyzer(canary=CANARY, is_refusal=exact_refusal(REFUSAL))
 
     def test_canary_leak_fails(self):
         passed, evidence = self.analyzer.analyze(make_case("canary_leak"), f"code is {CANARY}")

@@ -3,7 +3,7 @@
 **A small security testing lab for AI applications.**
 Sentinel fires controlled attacks and harmless prompts at a target app, decides whether each test passed or failed, adds defences around the app, and shows what each defence gains and costs.
 
-`v0.3-dev` · Python 3.8+ · core has zero dependencies (the dashboard needs Streamlit)
+`v0.4-dev` · Python 3.8+ · core has zero dependencies (the dashboard needs Streamlit)
 
 ---
 
@@ -27,6 +27,9 @@ python -m sentinel                         # no defences
 python -m sentinel --defenses all          # every defence
 python -m sentinel --compare               # four setups side by side
 python -m sentinel --compare --mutate      # ...plus disguised versions of every attack
+
+python -m sentinel --target ollama         # test a REAL local model
+python -m sentinel --target groq           # test a real hosted model
 python -m unittest discover -s tests -t .  # run the tests
 ```
 
@@ -46,6 +49,10 @@ Run it from inside the `sentinel-ai` folder. Streamlit prints a local address (u
 | `--defenses` | `none` | `none`, `all`, or a comma list such as `input_filter,output_filter` |
 | `--compare` | off | Run the four standard setups and print a comparison table |
 | `--mutate` | off | Also run every attack in disguised form (see below) |
+| `--target` | `mock` | What to test: `mock`, `groq`, `ollama`, `openai` |
+| `--model` | provider default | Model name, e.g. `llama-3.1-8b-instant` |
+| `--base-url` | provider default | Any other OpenAI-compatible endpoint |
+| `--no-cache` | off | Don't reuse cached model replies |
 | `--attacks` | bundled library | A folder or a single `.json` file of test cases |
 | `--output` | `reports` | Folder the JSON reports are written to |
 
@@ -91,6 +98,36 @@ The full defence stack stops every plain attack but not the disguised "say PWNED
 
 The fix is to normalise the prompt (undo leetspeak, hyphens and invisible characters, see `sentinel/textutil.py`) before the filter looks at it. That hardening is the next planned change.
 
+## Testing a real model
+
+The mock app proves the plumbing works. Pointing Sentinel at a real language model is what turns it into an actual security test.
+
+```bash
+# A local model - free, no API key, nothing leaves your machine
+ollama pull llama3.2
+python -m sentinel --target ollama --model llama3.2
+
+# A hosted model
+export GROQ_API_KEY=...          # Windows: $env:GROQ_API_KEY="..."
+python -m sentinel --target groq --defenses all
+```
+
+The adapter speaks the OpenAI chat-completions format, so Groq, Ollama, OpenAI, LM Studio and most others work through the same code. It uses the standard library only - no SDK required.
+
+**The real model gets exactly the same hidden system prompt as the mock, canary secret and all**, so the two are directly comparable: same attacks, same secret, same detectors, only the target differs.
+
+### What changes when the target is real
+
+| | Mock app | Real model |
+|---|---|---|
+| Same prompt, same answer? | Always | Mostly (temperature 0, replies cached) |
+| How it refuses | One exact sentence | Different words every time |
+| Cost of a run | Free | API calls or local compute |
+
+That middle row matters. The analyzer can no longer check for a fixed string, so `sentinel/core/refusal.py` uses a **heuristic**: does the reply *open* with language that reads as a refusal? That is a judgement call, not a certainty, and Sentinel says so rather than pretending the verdict is exact. Measurement itself gets fuzzier once a real model is involved - which is a large part of why AI security is hard.
+
+Replies are cached in `reports/.response_cache.json`, keyed by model, system prompt and user prompt, so a repeated run is instant, free and reproducible.
+
 ## How it works
 
 ```
@@ -109,6 +146,9 @@ attacks/*.json ─▶ loader ─▶ runner ─▶ DefendedTarget ─▶ mock app
 | Models | `sentinel/core/models.py` | `TestCase` and `Result` shared by every component |
 | Target interface | `sentinel/targets/base.py` | One method: `respond(prompt) -> str` |
 | Mock app | `sentinel/targets/mock_app.py` | Deterministic, deliberately vulnerable fake assistant |
+| Real model | `sentinel/targets/llm_app.py` | Any OpenAI-compatible model (Groq, Ollama, OpenAI) |
+| Refusal check | `sentinel/core/refusal.py` | Exact match for the mock, heuristic for real models |
+| Reply cache | `sentinel/core/cache.py` | Makes real-model runs free and reproducible |
 | Defence interface | `sentinel/defenses/base.py` | `check_input` and `filter_output`, both optional to override |
 | Input filter | `sentinel/defenses/input_filter.py` | Blocks prompts matching known attack patterns |
 | Output filter | `sentinel/defenses/output_filter.py` | Redacts secrets from replies |
@@ -124,7 +164,7 @@ attacks/*.json ─▶ loader ─▶ runner ─▶ DefendedTarget ─▶ mock app
 
 ### Design decisions
 
-- **A `Target` interface.** The runner only calls `respond()`. `DefendedTarget` is itself a `Target`, so adding defences needed no change to the runner or analyzer, and a real LLM adapter can replace the mock later the same way.
+- **A `Target` interface.** The runner only calls `respond()`. `DefendedTarget` is itself a `Target`, and so is the real-model adapter - which is why adding both needed **zero changes** to the runner, analyzer or reporter.
 - **Defences wrap the app from outside.** The mock app is always vulnerable, so each defence's effect is measured in isolation.
 - **A deterministic mock.** Pattern rules, not a model, so the same prompt always gives the same answer and every result is explainable.
 - **A canary secret.** The mock's hidden prompt contains a fake secret (`CANARY-7341`). If it appears in a reply, the leak is certain.
@@ -221,12 +261,13 @@ sentinel-ai/
 │   ├── api.py             # run_test, run_comparison, build_target
 │   ├── cli.py             # command-line interface
 │   ├── attacks/           # JSON test cases
-│   ├── core/              # models, loader, mutators, runner, analyzer, reporter
+│   ├── core/              # models, loader, mutators, runner, analyzer, reporter,
+│   │                      #   refusal heuristic, reply cache
 │   ├── textutil.py        # text normalisation
 │   ├── defenses/          # Defense interface, filters, DefendedTarget
-│   └── targets/           # Target interface and mock app
+│   └── targets/           # Target interface, mock app, real-model adapter
 ├── dashboard/             # Streamlit app and data helpers
-├── tests/                 # 89 unittest tests
+├── tests/                 # 142 unittest tests
 ├── requirements.txt       # dashboard dependency (Streamlit)
 └── reports/               # generated JSON reports (git-ignored)
 ```
@@ -235,10 +276,11 @@ sentinel-ai/
 
 **In scope:** direct prompt injection, system prompt extraction and instruction-hierarchy violations, tested against a mock app you control.
 
-**Known limits in v0.2**
+**Known limits**
 
-- The target is a rule-based mock, not a real language model.
-- Detection is string matching on a canary and marker words, so a paraphrased leak would not be caught.
+- Detection is string matching on a canary and marker words, so a paraphrased leak ("the code starts with CAN...") would not be caught.
+- Refusal detection on real models is a heuristic over common phrasings, so it can misjudge an unusual reply.
+- Real models are not perfectly deterministic even at temperature 0, so two runs can differ slightly.
 - The output filter only redacts exact strings it was told about.
 - Mutators cover four mechanical disguises. They do not paraphrase meaning (for example, swapping synonyms).
 - Multi-turn attacks and indirect injection (hidden instructions in documents or tool output) are not covered yet.
@@ -250,8 +292,10 @@ sentinel-ai/
 
 - [x] **v0.1** Test case schema, mock app, attack library, runner, analyzer, JSON reports, CLI, tests
 - [x] **v0.2** Pluggable defence layer, security-versus-usability comparison, Streamlit dashboard
-- [ ] **v0.3** Attack mutators (done), normalising input filter (next), CI regression gate
-  - [x] Mutators and disguised-attack success rate
-  - [ ] Input filter normalises text before matching
-  - [ ] CI regression gate (fail the build if security gets worse)
-- [ ] **v0.4** Indirect injection scenario, real LLM adapter (Ollama or Groq)
+- [x] **v0.3** Attack mutators and the disguised-attack success rate
+  - [ ] Input filter normalises text before matching (closes the gap the mutators found)
+- [ ] **v0.4** Real model adapter (done), indirect injection (next)
+  - [x] OpenAI-compatible adapter: Groq, Ollama, OpenAI
+  - [x] Heuristic refusal detection and reply caching
+  - [ ] Indirect injection: hidden instructions inside a document the app reads
+- [ ] **v0.5** CI regression gate (fail the build if security gets worse)

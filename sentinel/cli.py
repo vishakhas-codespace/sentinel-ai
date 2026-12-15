@@ -4,12 +4,17 @@
     python -m sentinel --defenses all                   # every defence
     python -m sentinel --defenses input_filter          # one defence
     python -m sentinel --compare                        # four setups side by side
+    python -m sentinel --compare --mutate               # ...plus disguised attacks
+    python -m sentinel --target ollama                  # test a REAL local model
+    python -m sentinel --target groq --defenses all     # a real hosted model, defended
 """
 
 import argparse
+from pathlib import Path
 
 from sentinel.api import (DEFAULT_ATTACKS, DEFENSE_FACTORIES, parse_defenses,
                           run_comparison, run_test)
+from sentinel.targets.llm_app import PRESETS, TargetError
 
 
 def print_run(report: dict, path) -> None:
@@ -63,19 +68,43 @@ def main(argv=None) -> int:
                         help=f"'none', 'all', or a comma list of: {', '.join(DEFENSE_FACTORIES)}")
     parser.add_argument("--compare", action="store_true",
                         help="run the standard defence setups and print a comparison table")
+    parser.add_argument("--target", default="mock",
+                        help=f"what to test: 'mock' or a real provider ({', '.join(PRESETS)})")
+    parser.add_argument("--model", default=None,
+                        help="model name, e.g. llama-3.1-8b-instant (provider default if omitted)")
+    parser.add_argument("--base-url", default=None,
+                        help="custom OpenAI-compatible endpoint (overrides the provider preset)")
+    parser.add_argument("--no-cache", action="store_true",
+                        help="do not reuse cached model replies (real targets only)")
     parser.add_argument("--mutate", action="store_true",
                         help="also run every attack in disguised form (leetspeak, hyphens, ...)")
     parser.add_argument("--attacks", default=str(DEFAULT_ATTACKS), help="folder (or file) of JSON test cases")
     parser.add_argument("--output", default="reports", help="folder to write JSON reports to")
     args = parser.parse_args(argv)
 
-    if args.compare:
-        print_comparison(run_comparison(args.attacks, args.output, mutate=args.mutate))
-        return 0
+    # Options describing WHAT we are testing (as opposed to how).
+    base_options = {"kind": args.target}
+    if args.target != "mock":
+        if args.model:
+            base_options["model"] = args.model
+        if args.base_url:
+            base_options["base_url"] = args.base_url
+        if not args.no_cache:
+            # Cache replies so repeat runs are free, fast and reproducible.
+            base_options["cache_path"] = Path(args.output) / ".response_cache.json"
+
     try:
+        if args.compare:
+            runs = run_comparison(args.attacks, args.output, mutate=args.mutate, **base_options)
+            print_comparison(runs)
+            return 0
         defenses = parse_defenses(args.defenses)
-        report, path = run_test(defenses, args.attacks, args.output, mutate=args.mutate)
+        report, path = run_test(defenses, args.attacks, args.output,
+                                mutate=args.mutate, **base_options)
     except ValueError as exc:
         parser.error(str(exc))
+    except TargetError as exc:
+        print(f"\n  Could not test the target: {exc}\n")
+        return 2
     print_run(report, path)
     return 0

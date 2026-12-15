@@ -17,6 +17,7 @@ import streamlit as st  # noqa: E402
 
 from dashboard import data  # noqa: E402
 from sentinel.api import DEFENSE_FACTORIES, run_comparison, run_test  # noqa: E402
+from sentinel.targets.llm_app import PRESETS, TargetError  # noqa: E402
 
 REPORTS_DIR = Path(os.environ.get("SENTINEL_REPORTS_DIR", ROOT / "reports"))
 
@@ -49,18 +50,34 @@ with tab_overview:
 # ---------------------------------------------------------------- Run tests
 with tab_run:
     st.subheader("Run a test")
+    kind = st.selectbox("What to test", ["mock"] + list(PRESETS),
+                        help="'mock' is the built-in rule-based app. The others call a real model.")
+    model = ""
+    if kind != "mock":
+        model = st.text_input("Model name (blank = provider default)", "")
+        st.caption(f"Needs {kind} running or an API key in your environment. "
+                   "Replies are cached in the reports folder.")
     chosen = st.multiselect("Defences to enable (leave empty for none)", list(DEFENSE_FACTORIES),
                             default=[], help="Defences are applied in the order shown.")
     mutate = st.checkbox("Also test disguised attacks (leetspeak, hyphens, invisible characters, padding)")
+    base_options = {"kind": kind}
+    if kind != "mock":
+        if model.strip():
+            base_options["model"] = model.strip()
+        base_options["cache_path"] = REPORTS_DIR / ".response_cache.json"
+
     col_a, col_b = st.columns(2)
-    if col_a.button("Run test", type="primary"):
-        report, path = run_test(chosen, output=REPORTS_DIR, mutate=mutate)
-        st.success(f"Saved {path.name}")
-        st.rerun()
-    if col_b.button("Run standard comparison (4 setups)"):
-        run_comparison(output=REPORTS_DIR, mutate=mutate)
-        st.success("Saved 4 reports")
-        st.rerun()
+    try:
+        if col_a.button("Run test", type="primary"):
+            report, path = run_test(chosen, output=REPORTS_DIR, mutate=mutate, **base_options)
+            st.success(f"Saved {path.name}")
+            st.rerun()
+        if col_b.button("Run standard comparison (4 setups)"):
+            run_comparison(output=REPORTS_DIR, mutate=mutate, **base_options)
+            st.success("Saved 4 reports")
+            st.rerun()
+    except TargetError as exc:
+        st.error(f"Could not test the target: {exc}")
 
 # ---------------------------------------------------------------- Results
 with tab_results:

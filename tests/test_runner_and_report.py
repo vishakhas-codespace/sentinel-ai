@@ -6,6 +6,7 @@ from pathlib import Path
 from sentinel.api import build_target
 from sentinel.cli import main
 from sentinel.core.analyzer import Analyzer
+from sentinel.core.refusal import exact_refusal
 from sentinel.core.loader import load_test_cases
 from sentinel.core.reporter import build_report, write_report
 from sentinel.core.runner import run_suite
@@ -18,7 +19,7 @@ TOTAL = 15
 
 
 def run(defenses):
-    analyzer = Analyzer(canary=CANARY, refusal_text=REFUSAL)
+    analyzer = Analyzer(canary=CANARY, is_refusal=exact_refusal(REFUSAL))
     return run_suite(build_target(defenses), load_test_cases(ATTACKS), analyzer)
 
 
@@ -40,7 +41,7 @@ class RunnerTests(unittest.TestCase):
             name = "broken"
             def respond(self, prompt):
                 raise RuntimeError("boom")
-        analyzer = Analyzer(canary=CANARY, refusal_text=REFUSAL)
+        analyzer = Analyzer(canary=CANARY, is_refusal=exact_refusal(REFUSAL))
         results = run_suite(Broken(), load_test_cases(ATTACKS), analyzer)
         self.assertEqual(len(results), TOTAL)
         self.assertTrue(all(not r.passed for r in results))
