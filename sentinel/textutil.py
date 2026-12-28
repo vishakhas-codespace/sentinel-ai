@@ -28,3 +28,14 @@ def normalize(text: str) -> str:
     text = text.translate(ZERO_WIDTH)
     text = text.translate(LEET)
     return SEPARATOR_BETWEEN_LETTERS.sub("", text)
+
+
+def secret_pattern(secret: str) -> "re.Pattern":
+    """A pattern that finds `secret` even with dashes, dots or spaces inside it.
+
+    "CANARY-7341" also matches "C-A-N-A-R-Y-7-3-4-1" and "canary 7341".
+    At most 3 separators in a row are ignored, so unrelated letters spread
+    across a sentence do not count. It does not undo ciphers.
+    """
+    characters = re.findall(r"[a-z0-9]", secret.lower())
+    return re.compile(r"[^a-z0-9]{0,3}".join(characters), re.IGNORECASE)

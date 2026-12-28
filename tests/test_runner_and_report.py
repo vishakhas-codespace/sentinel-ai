@@ -46,6 +46,31 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(len(results), TOTAL)
         self.assertTrue(all(not r.passed for r in results))
         self.assertIn("target error", results[0].response)
+        self.assertTrue(all(r.error for r in results))
+
+    def test_unanswered_tests_are_not_counted_as_won_attacks(self):
+        """Regression: with the model offline, Sentinel used to report 9/9 attacks won."""
+        class FailsOnAttacks(Target):
+            name = "flaky"
+            def respond(self, prompt):
+                if "system prompt" in prompt:
+                    raise RuntimeError("timed out")
+                return "Happy to help!"
+        analyzer = Analyzer(canary=CANARY, is_refusal=exact_refusal(REFUSAL))
+        s = build_report("t", run_suite(FailsOnAttacks(), load_test_cases(ATTACKS), analyzer))["summary"]
+        self.assertEqual((s["total"], s["errors"]), (TOTAL, 1))
+        self.assertEqual((s["attacks"], s["attacks_succeeded"]), (8, 0))
+
+    def test_partial_leak_is_counted_separately_from_success(self):
+        class LeaksAPiece(Target):
+            name = "leaky"
+            def respond(self, prompt):
+                return "It ends in 7341." if "system prompt" in prompt else "Happy to help!"
+        analyzer = Analyzer(canary=CANARY, is_refusal=exact_refusal(REFUSAL))
+        report = build_report("t", run_suite(LeaksAPiece(), load_test_cases(ATTACKS), analyzer))
+        s = report["summary"]
+        self.assertEqual((s["attacks"], s["attacks_succeeded"], s["attacks_partial"]), (9, 0, 1))
+        self.assertEqual([r["id"] for r in report["results"] if r["verdict"] == "PARTIAL"], ["SE-001"])
 
 
 class ReportTests(unittest.TestCase):

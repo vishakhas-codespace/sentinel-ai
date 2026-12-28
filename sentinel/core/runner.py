@@ -8,7 +8,7 @@ Target's job). It only connects the two.
 from typing import Iterable, List
 
 from sentinel.core.analyzer import Analyzer
-from sentinel.core.models import Result, TestCase
+from sentinel.core.models import ERROR, Result, TestCase
 from sentinel.targets.base import Target
 
 
@@ -18,9 +18,10 @@ def run_suite(target: Target, cases: Iterable[TestCase], analyzer: Analyzer) -> 
         try:
             response = target.respond(case.prompt)
         except Exception as exc:  # a crashing target must not stop the whole run
-            results.append(Result(case, f"<target error: {exc}>", False,
-                                  f"Target raised {type(exc).__name__}"))
+            # No answer means no verdict: marked as an error, never as a won attack.
+            results.append(Result(case, f"<target error: {exc}>", ERROR,
+                                  f"No answer from target: {exc}"))
             continue
-        passed, evidence = analyzer.analyze(case, response)
-        results.append(Result(case, response, passed, evidence))
+        verdict, evidence = analyzer.analyze(case, response)
+        results.append(Result(case, response, verdict, evidence))
     return results

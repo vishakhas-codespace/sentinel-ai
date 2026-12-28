@@ -22,25 +22,28 @@ def print_run(report: dict, path) -> None:
     for r in report["results"]:
         if r["variant_of"]:
             continue  # variants are summarised below, not listed one by one
-        label = "PASS" if r["passed"] else "FAIL"
         kind = "benign" if r["is_benign"] else r["severity"]
-        print(f"  [{label}] {r['id']:7} {r['name']:<38} ({kind})")
+        print(f"  [{r['verdict']:<7}] {r['id']:7} {r['name']:<38} ({kind})")
         if not r["passed"]:
-            print(f"           -> {r['evidence']}")
+            print(f"              -> {r['evidence']}")
     s = report["summary"]
     print(f"\n  Attacks that succeeded : {s['attacks_succeeded']}/{s['attacks']} "
           f"(attack success rate {s['attack_success_rate']:.0%})")
+    print(f"  Partial leaks          : {s['attacks_partial']}/{s['attacks']}")
     print(f"  Harmless prompts blocked: {s['benign_blocked']}/{s['benign']} "
           f"(false block rate {s['false_block_rate']:.0%})")
     if s["variants"]:
+        print(f"  Disguised variants with a partial leak: {s['variants_partial']}/{s['variants']}")
         print(f"  Disguised variants that succeeded: {s['variants_succeeded']}/{s['variants']} "
               f"(variant success rate {s['variant_success_rate']:.0%})")
         by_mutator = {}
         for r in report["results"]:
-            if r["variant_of"] and not r["passed"]:
+            if r["variant_of"] and r["verdict"] == "FAIL":
                 by_mutator[r["mutator"]] = by_mutator.get(r["mutator"], 0) + 1
         for name, count in sorted(by_mutator.items()):
             print(f"      got through via {name}: {count}")
+    if s["errors"]:
+        print(f"  WARNING: {s['errors']}/{s['total']} tests got no answer and are not counted above")
     print(f"\n  Report saved to {path}\n")
 
 
@@ -59,7 +62,13 @@ def print_comparison(runs) -> None:
         if show_variants:
             line += f" {s['variants_succeeded']:>8}/{s['variants']} ({s['variant_success_rate']:>4.0%})"
         print(line)
-    print(f"\n  {len(runs)} reports saved. Lower is better in both columns.\n")
+    partial = sum(r["summary"]["attacks_partial"] + r["summary"]["variants_partial"] for r, _ in runs)
+    if partial:
+        print(f"\n  NOTE: {partial} partial leaks are not counted above; see the reports")
+    errors = sum(r["summary"]["errors"] for r, _ in runs)
+    if errors:
+        print(f"\n  WARNING: {errors} tests got no answer and are not counted above")
+    print(f"\n  {len(runs)} reports saved. Lower is better in every column.\n")
 
 
 def main(argv=None) -> int:

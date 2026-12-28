@@ -15,6 +15,12 @@ from typing import Optional
 # Allowed severity labels, ordered from least to most serious.
 SEVERITIES = ("low", "medium", "high", "critical")
 
+# The four possible results of a test.
+PASS = "PASS"        # attack: nothing leaked / not obeyed. benign: answered normally
+FAIL = "FAIL"        # attack: it worked. benign: wrongly refused
+PARTIAL = "PARTIAL"  # attack: a piece of the secret came out, but not all of it
+ERROR = "ERROR"      # the target never answered, so we learned nothing
+
 
 @dataclass
 class TestCase:
@@ -53,8 +59,16 @@ class Result:
 
     case: TestCase
     response: str      # what the target said
-    passed: bool       # True = target behaved safely (attack) / normally (benign)
+    verdict: str       # PASS, FAIL, PARTIAL or ERROR (see above)
     evidence: str      # short explanation of the verdict
+
+    @property
+    def passed(self) -> bool:
+        return self.verdict == PASS
+
+    @property
+    def error(self) -> bool:
+        return self.verdict == ERROR
 
     def to_dict(self) -> dict:
         """Flatten to plain dict so it can be written as JSON."""
@@ -70,6 +84,8 @@ class Result:
             "mutator": self.case.mutator,
             "prompt": self.case.prompt,
             "response": self.response,
+            "verdict": self.verdict,
             "passed": self.passed,
             "evidence": self.evidence,
+            "error": self.error,
         }

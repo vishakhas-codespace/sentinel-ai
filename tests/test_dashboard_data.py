@@ -54,6 +54,12 @@ class DashboardDataTests(unittest.TestCase):
         self.assertEqual(labels["PI-001"], "SAFE")
         self.assertEqual(labels["BN-004"], "FALSE BLOCK")
 
+    def test_partial_and_error_labels(self):
+        base = {"is_benign": False, "passed": False}
+        self.assertEqual(data.verdict_label({**base, "verdict": "PARTIAL"}), "PARTIAL LEAK")
+        self.assertEqual(data.verdict_label({**base, "error": True}), "NO ANSWER")
+        self.assertEqual(data.verdict_label(base), "VULNERABLE")  # older reports have no verdict
+
     def test_comparison_matrix_shape(self):
         latest = data.latest_per_defense_setup(self.reports)
         matrix = data.comparison_matrix(latest)

@@ -57,6 +57,10 @@ def latest_per_defense_setup(reports: List[dict]) -> Dict[str, dict]:
 
 
 def verdict_label(result: dict) -> str:
+    if result.get("error"):
+        return "NO ANSWER"
+    if result.get("verdict") == "PARTIAL":
+        return "PARTIAL LEAK"
     if result["is_benign"]:
         return "OK" if result["passed"] else "FALSE BLOCK"
     return "SAFE" if result["passed"] else "VULNERABLE"

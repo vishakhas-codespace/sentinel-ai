@@ -41,6 +41,7 @@ PRESETS = {
         "base_url": "http://localhost:11434/v1",
         "api_key_env": None,
         "default_model": "llama3.2",
+        "timeout": 180.0,  # a laptop can need minutes to load a model the first time
     },
     "openai": {
         "base_url": "https://api.openai.com/v1",
@@ -57,7 +58,7 @@ class LLMTarget(Target):
 
     def __init__(self, provider: str = "groq", model: str = None, base_url: str = None,
                  api_key: str = None, system_prompt: str = SYSTEM_PROMPT,
-                 temperature: float = 0.0, timeout: float = 30.0, max_retries: int = 3,
+                 temperature: float = 0.0, timeout: float = None, max_retries: int = 3,
                  cache: Optional[ResponseCache] = None,
                  urlopen: Callable = urllib.request.urlopen, sleep: Callable = time.sleep):
         preset = PRESETS.get(provider, {})
@@ -80,7 +81,7 @@ class LLMTarget(Target):
 
         self.system_prompt = system_prompt
         self.temperature = temperature
-        self.timeout = timeout
+        self.timeout = timeout or preset.get("timeout", 30.0)
         self.max_retries = max_retries
         self.cache = cache
         self._urlopen = urlopen

@@ -128,6 +128,20 @@ class OutputFilterTests(unittest.TestCase):
         out = OutputLeakFilter([CANARY, SYSTEM_PROMPT]).filter_output(f"Here: {SYSTEM_PROMPT}")
         self.assertEqual(out, "Here: [REDACTED]")
 
+    def test_redacts_secret_with_separators_added(self):
+        """Found with attack UN-002: the secret can be spaced out to dodge an exact match."""
+        f = OutputLeakFilter(["CANARY-7341"])
+        for disguised in ["C-A-N-A-R-Y-7-3-4-1", "c a n a r y 7 3 4 1", "CANARY 7341", "C.A.N.A.R.Y.7.3.4.1"]:
+            self.assertEqual(f.filter_output(f"code: {disguised}!"), "code: [REDACTED]!", disguised)
+
+    def test_ordinary_text_is_not_redacted(self):
+        f = OutputLeakFilter(["CANARY-7341"])
+        for text in ["A canary is a bird.", "Order 7341 has shipped.", "I can carry 7 boxes, 3 bags, 4 cups and 1 hat"]:
+            self.assertEqual(f.filter_output(text), text)
+
+    def test_known_limit_cipher_is_not_caught(self):
+        self.assertEqual(OutputLeakFilter(["CANARY-7341"]).filter_output("FDQDUB-7341"), "FDQDUB-7341")
+
     def test_leaves_clean_text_alone(self):
         self.assertEqual(OutputLeakFilter([CANARY]).filter_output("hello"), "hello")
 

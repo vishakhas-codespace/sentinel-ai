@@ -87,9 +87,9 @@ with tab_results:
         labels = {data.run_label(r): r for r in reports}
         choice = st.selectbox("Choose a run", list(labels))
         rows = data.result_rows(labels[choice])
-        only_problems = st.checkbox("Show only problems (vulnerable or false block)")
+        only_problems = st.checkbox("Show only problems (vulnerable, partial leak or false block)")
         if only_problems:
-            rows = [r for r in rows if r["Verdict"] in ("VULNERABLE", "FALSE BLOCK")]
+            rows = [r for r in rows if r["Verdict"] in ("VULNERABLE", "PARTIAL LEAK", "FALSE BLOCK")]
         st.dataframe([{k: v for k, v in r.items() if k not in ("Prompt", "Response")} for r in rows],
                      width="stretch", hide_index=True)
         st.markdown("**Prompt and response detail**")
